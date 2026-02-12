@@ -10,12 +10,12 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "5434:5432"
 
   redis:
     image: redis:6
     ports:
-      - "6379:6379"
+      - "6380:6379"
 
   web:
     build: .

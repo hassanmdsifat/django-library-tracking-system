@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from .models import Author, Book, Member, Loan
 from django.contrib.auth.models import User
+from datetime import date, timedelta
 
 class AuthorSerializer(serializers.ModelSerializer):
     class Meta:
@@ -45,3 +46,26 @@ class LoanSerializer(serializers.ModelSerializer):
     class Meta:
         model = Loan
         fields = ['id', 'book', 'book_id', 'member', 'member_id', 'loan_date', 'return_date', 'is_returned']
+
+
+class LoanExtendSerializer(serializers.ModelSerializer):
+    additional_days = serializers.IntegerField(write_only=True)
+
+    class Meta:
+        model = Loan
+        fields = ['additional_days']
+
+    def validate(self, data):
+        today = date.today()
+
+        current_loan = self.instance
+        if current_loan.due_date >  today:
+            raise serializers.ValidationError("Loan is not overdue yet.")
+
+        return data
+
+    def update(self, instance, validated_data):
+        additional_days = validated_data.get('additional_days')
+        instance.due_date += timedelta(days=additional_days)
+        instance.save()
+        return instance

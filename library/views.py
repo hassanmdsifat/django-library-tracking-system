@@ -1,17 +1,26 @@
+from django.utils import timezone
+from django.shortcuts import get_object_or_404
+
 from rest_framework import viewsets, status
 from rest_framework.response import Response
 from .models import Author, Book, Member, Loan
-from .serializers import AuthorSerializer, BookSerializer, MemberSerializer, LoanSerializer
+from .serializers import AuthorSerializer, BookSerializer, MemberSerializer, LoanSerializer, LoanExtendSerializer
 from rest_framework.decorators import action
-from django.utils import timezone
-from .tasks import send_loan_notification
+
+from .tasks import send_loan_notification, check_overdue_loans
+
+from rest_framework.views import APIView
+
+
 
 class AuthorViewSet(viewsets.ModelViewSet):
     queryset = Author.objects.all()
     serializer_class = AuthorSerializer
 
 class BookViewSet(viewsets.ModelViewSet):
-    queryset = Book.objects.all()
+    queryset = Book.objects.select_related(
+        'author'
+    ).all()
     serializer_class = BookSerializer
 
     @action(detail=True, methods=['post'])
@@ -52,3 +61,29 @@ class MemberViewSet(viewsets.ModelViewSet):
 class LoanViewSet(viewsets.ModelViewSet):
     queryset = Loan.objects.all()
     serializer_class = LoanSerializer
+
+    @action(detail=False, methods=['get'])
+    def send_reminder_notification(self, request):
+        check_overdue_loans.delay()
+        return Response({'status': 'Due date notifications sent.'}, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['put'])
+    def extend_due_date(self, request, pk=None):
+        current_loan = self.get_object()
+
+        serializer = LoanExtendSerializer(
+            current_loan,
+            data=request.data
+        )
+
+        print(request.data)
+
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_200_OK)
+
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+
+
